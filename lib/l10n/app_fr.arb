@@ -1,0 +1,39 @@
+{
+  "appTitle": "Bass Yam",
+  "counterTitle": "Page d'accueil Bass Yam",
+  "counterBodyText": "Vous avez appuyé sur le bouton ce nombre de fois :",
+  "counterTooltip": "Incrémenter",
+  "welcomeHeadline": "Bienvenue sur la\nplace de marché NFT",
+  "welcomeTitle": "Collectionnez et Vendez\ndes Arts Numériques",
+  "welcomeSubtitle": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Urna malesuada.",
+  "getStarted": "Commencer",
+  "signIn": "Se connecter",
+  "signUp": "S'inscrire",
+  "enterPhoneNumber": "Entrez votre numéro de téléphone",
+  "otpNotice": "*un code de vérification vous sera envoyé par SMS",
+  "orDivider": "Ou",
+  "enterName": "Entrez votre nom",
+  "enterEmail": "Entrez votre adresse e-mail",
+  "otpTitle": "Vérification OTP",
+  "otpSubtitle": "Veuillez saisir le code de vérification que nous venons de vous envoyer au {phoneNumber}",
+  "@otpSubtitle": {
+    "placeholders": {
+      "phoneNumber": {
+        "type": "String"
+      }
+    }
+  },
+  "resendCode": "Vous n'avez pas reçu le code ? Renvoyer",
+  "verify": "Vérifier",
+  "dontHaveAccount": "Vous n'avez pas de compte ? S'inscrire",
+  "homeWelcome": "Salut Ronald Richards",
+  "homeTimeGreeting": "Bonjour",
+  "categories": "Catégories",
+  "seeAll": "Voir tout",
+  "topCollection": "Top collection",
+  "topAuctions": "Top enchères",
+  "navHome": "Accueil",
+  "navShop": "Boutique",
+  "navMarketplace": "Marché",
+  "navProfile": "Profil"
+}

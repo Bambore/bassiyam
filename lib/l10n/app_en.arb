@@ -1,0 +1,39 @@
+{
+  "appTitle": "Bass Yam",
+  "counterTitle": "Bass Yam Home Page",
+  "counterBodyText": "You have pushed the button this many times:",
+  "counterTooltip": "Increment",
+  "welcomeHeadline": "Welcome to\nNFT marketplace",
+  "welcomeTitle": "Collect and Sell\nDigital Arts",
+  "welcomeSubtitle": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Urna malesuada.",
+  "getStarted": "Get Started",
+  "signIn": "Sign in",
+  "signUp": "Sign up",
+  "enterPhoneNumber": "Enter phone number",
+  "otpNotice": "*we will sent OTP for verification",
+  "orDivider": "Or",
+  "enterName": "Enter your name",
+  "enterEmail": "Enter your email id",
+  "otpTitle": "OTP Verification",
+  "otpSubtitle": "Please enter the verification code here we just sent you on {phoneNumber}",
+  "@otpSubtitle": {
+    "placeholders": {
+      "phoneNumber": {
+        "type": "String"
+      }
+    }
+  },
+  "resendCode": "If you didn't receive code? Resend",
+  "verify": "Verify",
+  "dontHaveAccount": "Don't have an account? Sign up",
+  "homeWelcome": "Hii Ronald Richards",
+  "homeTimeGreeting": "Good morning",
+  "categories": "Categories",
+  "seeAll": "See all",
+  "topCollection": "Top collection",
+  "topAuctions": "Top auctions",
+  "navHome": "Home",
+  "navShop": "Shop",
+  "navMarketplace": "Marketplace",
+  "navProfile": "Profile"
+}
