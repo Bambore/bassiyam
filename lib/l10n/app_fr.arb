@@ -33,7 +33,54 @@
   "topCollection": "Top collection",
   "topAuctions": "Top enchères",
   "navHome": "Accueil",
-  "navShop": "Boutique",
+  "navShop": "Groupages",
   "navMarketplace": "Marché",
-  "navProfile": "Profil"
+  "navProfile": "Profil",
+  "selectCountry": "Sélectionnez le pays",
+  "otpResent": "Code OTP renvoyé avec succès !",
+  "enter4Digits": "Veuillez entrer un code à 4 chiffres.",
+  "verifySuccessTitle": "Vérification Réussie",
+  "verifySuccessBody": "Bienvenue sur la Place de Marché NFT !",
+  "resendAction": "Renvoyer",
+  "searchOpened": "Recherche ouverte !",
+  "homeRecharge": "Mes commandes",
+  "homePayments": "Tontine",
+  "homeMyGifts": "Mes Cadeaux",
+  "homePayRent": "Payez votre loyer petit à petit",
+  "alreadyMember": "Déjà membre ? Se connecter",
+  "loginRequiredTitle": "Connexion requise",
+  "loginRequiredMessage": "Veuillez vous connecter pour effectuer cette action.",
+  "cancel": "Annuler",
+  "shopTitle": "Boutiques Partenaires",
+  "shopPhone": "Contact : {phone}",
+  "@shopPhone": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "shopAddress": "Adresse : {address}",
+  "@shopAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "shopHours": "Horaires : {hours}",
+  "@shopHours": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "marketplaceTitle": "Marché",
+  "buyProduct": "Payer",
+  "paymentOptions": "Options de Paiement",
+  "payInstallment": "Petit à petit",
+  "payFull": "Tout payer",
+  "profileTitle": "Mon Profil",
+  "logout": "Se déconnecter"
 }

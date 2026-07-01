@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:bassyam/l10n/app_localizations.dart';
 import 'core/theme/app_theme.dart';
-import 'features/auth/presentation/pages/welcome_page.dart';
+import 'package:bassyam/features/auth/presentation/pages/splash_screen.dart';
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});
@@ -12,12 +12,24 @@ class MyApp extends StatefulWidget {
     state?.changeLocale(newLocale);
   }
 
+  static void toggleTheme(BuildContext context) {
+    _MyAppState? state = context.findAncestorStateOfType<_MyAppState>();
+    state?.changeTheme();
+  }
+
+  static bool isDarkMode(BuildContext context) {
+    _MyAppState? state = context.findAncestorStateOfType<_MyAppState>();
+    return state?._themeMode == ThemeMode.dark;
+  }
+
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
-  Locale? _locale;
+  // Default language is French
+  Locale? _locale = const Locale('fr');
+  ThemeMode _themeMode = ThemeMode.light;
 
   void changeLocale(Locale locale) {
     setState(() {
@@ -25,12 +37,21 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
+  void changeTheme() {
+    setState(() {
+      _themeMode = _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       locale: _locale,
+      themeMode: _themeMode,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-      theme: AppTheme.darkTheme,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
@@ -41,7 +62,7 @@ class _MyAppState extends State<MyApp> {
         Locale('en'), // English
         Locale('fr'), // French
       ],
-      home: const WelcomePage(),
+      home: const SplashScreen(),
     );
   }
 }

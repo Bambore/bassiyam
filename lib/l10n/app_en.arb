@@ -33,7 +33,54 @@
   "topCollection": "Top collection",
   "topAuctions": "Top auctions",
   "navHome": "Home",
-  "navShop": "Shop",
+  "navShop": "Groupages",
   "navMarketplace": "Marketplace",
-  "navProfile": "Profile"
+  "navProfile": "Profile",
+  "selectCountry": "Select Country",
+  "otpResent": "OTP code resent successfully!",
+  "enter4Digits": "Please enter a 4-digit code.",
+  "verifySuccessTitle": "Verification Successful",
+  "verifySuccessBody": "Welcome to the NFT Marketplace!",
+  "resendAction": "Resend",
+  "searchOpened": "Search opened!",
+  "homeRecharge": "My orders",
+  "homePayments": "Tontine",
+  "homeMyGifts": "My Gifts",
+  "homePayRent": "Pay your rent little by little",
+  "alreadyMember": "Already have an account? Sign In",
+  "loginRequiredTitle": "Login Required",
+  "loginRequiredMessage": "Please log in to perform this action.",
+  "cancel": "Cancel",
+  "shopTitle": "Partner Shops",
+  "shopPhone": "Contact: {phone}",
+  "@shopPhone": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "shopAddress": "Address: {address}",
+  "@shopAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "shopHours": "Opening Hours: {hours}",
+  "@shopHours": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "marketplaceTitle": "Marketplace",
+  "buyProduct": "Pay",
+  "paymentOptions": "Payment Options",
+  "payInstallment": "Little by little",
+  "payFull": "Pay in full",
+  "profileTitle": "My Profile",
+  "logout": "Log Out"
 }

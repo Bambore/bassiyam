@@ -263,7 +263,7 @@ abstract class AppLocalizations {
   /// No description provided for @navShop.
   ///
   /// In en, this message translates to:
-  /// **'Shop'**
+  /// **'Groupages'**
   String get navShop;
 
   /// No description provided for @navMarketplace.
@@ -277,6 +277,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Profile'**
   String get navProfile;
+
+  /// No description provided for @selectCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Country'**
+  String get selectCountry;
+
+  /// No description provided for @otpResent.
+  ///
+  /// In en, this message translates to:
+  /// **'OTP code resent successfully!'**
+  String get otpResent;
+
+  /// No description provided for @enter4Digits.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a 4-digit code.'**
+  String get enter4Digits;
+
+  /// No description provided for @verifySuccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification Successful'**
+  String get verifySuccessTitle;
+
+  /// No description provided for @verifySuccessBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to the NFT Marketplace!'**
+  String get verifySuccessBody;
+
+  /// No description provided for @resendAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend'**
+  String get resendAction;
+
+  /// No description provided for @searchOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'Search opened!'**
+  String get searchOpened;
+
+  /// No description provided for @homeRecharge.
+  ///
+  /// In en, this message translates to:
+  /// **'My orders'**
+  String get homeRecharge;
+
+  /// No description provided for @homePayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Tontine'**
+  String get homePayments;
+
+  /// No description provided for @homeMyGifts.
+  ///
+  /// In en, this message translates to:
+  /// **'My Gifts'**
+  String get homeMyGifts;
+
+  /// No description provided for @homePayRent.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay your rent little by little'**
+  String get homePayRent;
+
+  /// No description provided for @alreadyMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have an account? Sign In'**
+  String get alreadyMember;
+
+  /// No description provided for @loginRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Login Required'**
+  String get loginRequiredTitle;
+
+  /// No description provided for @loginRequiredMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Please log in to perform this action.'**
+  String get loginRequiredMessage;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @shopTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Partner Shops'**
+  String get shopTitle;
+
+  /// No description provided for @shopPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact: {phone}'**
+  String shopPhone(String phone);
+
+  /// No description provided for @shopAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address: {address}'**
+  String shopAddress(String address);
+
+  /// No description provided for @shopHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening Hours: {hours}'**
+  String shopHours(String hours);
+
+  /// No description provided for @marketplaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Marketplace'**
+  String get marketplaceTitle;
+
+  /// No description provided for @buyProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay'**
+  String get buyProduct;
+
+  /// No description provided for @paymentOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment Options'**
+  String get paymentOptions;
+
+  /// No description provided for @payInstallment.
+  ///
+  /// In en, this message translates to:
+  /// **'Little by little'**
+  String get payInstallment;
+
+  /// No description provided for @payFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay in full'**
+  String get payFull;
+
+  /// No description provided for @profileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My Profile'**
+  String get profileTitle;
+
+  /// No description provided for @logout.
+  ///
+  /// In en, this message translates to:
+  /// **'Log Out'**
+  String get logout;
 }
 
 class _AppLocalizationsDelegate

@@ -94,11 +94,96 @@ class AppLocalizationsFr extends AppLocalizations {
   String get navHome => 'Accueil';
 
   @override
-  String get navShop => 'Boutique';
+  String get navShop => 'Groupages';
 
   @override
   String get navMarketplace => 'Marché';
 
   @override
   String get navProfile => 'Profil';
+
+  @override
+  String get selectCountry => 'Sélectionnez le pays';
+
+  @override
+  String get otpResent => 'Code OTP renvoyé avec succès !';
+
+  @override
+  String get enter4Digits => 'Veuillez entrer un code à 4 chiffres.';
+
+  @override
+  String get verifySuccessTitle => 'Vérification Réussie';
+
+  @override
+  String get verifySuccessBody => 'Bienvenue sur la Place de Marché NFT !';
+
+  @override
+  String get resendAction => 'Renvoyer';
+
+  @override
+  String get searchOpened => 'Recherche ouverte !';
+
+  @override
+  String get homeRecharge => 'Mes commandes';
+
+  @override
+  String get homePayments => 'Tontine';
+
+  @override
+  String get homeMyGifts => 'Mes Cadeaux';
+
+  @override
+  String get homePayRent => 'Payez votre loyer petit à petit';
+
+  @override
+  String get alreadyMember => 'Déjà membre ? Se connecter';
+
+  @override
+  String get loginRequiredTitle => 'Connexion requise';
+
+  @override
+  String get loginRequiredMessage =>
+      'Veuillez vous connecter pour effectuer cette action.';
+
+  @override
+  String get cancel => 'Annuler';
+
+  @override
+  String get shopTitle => 'Boutiques Partenaires';
+
+  @override
+  String shopPhone(String phone) {
+    return 'Contact : $phone';
+  }
+
+  @override
+  String shopAddress(String address) {
+    return 'Adresse : $address';
+  }
+
+  @override
+  String shopHours(String hours) {
+    return 'Horaires : $hours';
+  }
+
+  @override
+  String get marketplaceTitle => 'Marché';
+
+  @override
+  String get buyProduct => 'Payer';
+
+  @override
+  String get paymentOptions => 'Options de Paiement';
+
+  @override
+  String get payInstallment => 'Petit à petit';
+
+  @override
+  String get payFull => 'Tout payer';
+
+  @override
+  String get profileTitle => 'Mon Profil';
+
+  @override
+  String get logout => 'Se déconnecter';
 }

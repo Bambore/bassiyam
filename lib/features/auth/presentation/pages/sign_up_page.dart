@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
-import 'otp_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bassyam/features/home/presentation/pages/home_page.dart';
+import 'package:bassyam/core/utils/biometric_helper.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -10,200 +11,298 @@ class SignUpPage extends StatefulWidget {
 }
 
 class _SignUpPageState extends State<SignUpPage> {
-  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _lastNameController = TextEditingController();
+  final TextEditingController _firstNameController = TextEditingController();
+  final TextEditingController _cityController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _lastNameController.dispose();
+    _firstNameController.dispose();
+    _cityController.dispose();
     _emailController.dispose();
-    _phoneController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleBiometricsSetup() async {
+    final prefs = await SharedPreferences.getInstance();
+    final hasBiometrics = await BiometricHelper.isBiometricsAvailable();
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+
+    if (hasBiometrics && mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext context) {
+          final theme = Theme.of(context);
+          return AlertDialog(
+            backgroundColor: theme.cardColor,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Text(
+              isFrench ? 'Sécurité biométrique' : 'Biometric Security',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            content: Text(
+              isFrench
+                  ? 'Souhaitez-vous activer la connexion par empreinte digitale pour vos prochains accès ?'
+                  : 'Would you like to enable fingerprint login for your next access?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await prefs.setBool('use_biometrics', false);
+                  if (mounted) {
+                    Navigator.of(context).pop(); // dismiss dialog
+                    _goToHome();
+                  }
+                },
+                child: Text(
+                  isFrench ? 'Ignorer' : 'Ignore',
+                  style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final success = await BiometricHelper.authenticate();
+                  if (success) {
+                    await prefs.setBool('use_biometrics', true);
+                    if (mounted) {
+                      Navigator.of(context).pop(); // dismiss dialog
+                      _goToHome();
+                    }
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isFrench
+                              ? 'Échec de la validation biométrique. Veuillez réessayer.'
+                              : 'Biometric verification failed. Please try again.',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F5132),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: Text(isFrench ? 'Activer' : 'Enable'),
+              ),
+            ],
+          );
+        },
+      );
+    } else {
+      _goToHome();
+    }
+  }
+
+  void _goToHome() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (context) => const HomePage(isGuest: false)),
+      (route) => false,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    final primaryColor = theme.colorScheme.primary;
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+
+    // Nom, Prénom and Ville are required. Email is optional.
+    final bool isFormValid = _lastNameController.text.trim().isNotEmpty &&
+        _firstNameController.text.trim().isNotEmpty &&
+        _cityController.text.trim().isNotEmpty;
 
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Custom Back button top left
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                  },
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new,
-                    color: Colors.white,
-                    size: 20,
-                  ),
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Curved Green Header showing "Compléter mon profil"
+            Container(
+              height: 220,
+              decoration: const BoxDecoration(
+                color: Color(0xFF0F5132), // Forest Green
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(40),
+                  bottomRight: Radius.circular(40),
                 ),
               ),
-              const SizedBox(height: 20),
-
-              // Header Title
-              Text(
-                localizations.signUp,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 40),
-
-              // Name Field
-              TextField(
-                controller: _nameController,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.person_outline),
-                  hintText: localizations.enterName,
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Email Field
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.email_outlined),
-                  hintText: localizations.enterEmail,
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Phone Field
-              TextField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.phone_android_outlined),
-                  hintText: localizations.enterPhoneNumber,
-                ),
-              ),
-              const SizedBox(height: 40),
-
-              // Divider "Or"
-              Row(
+              child: Stack(
                 children: [
-                  Expanded(
-                    child: Divider(
-                      color: Colors.white.withOpacity(0.1),
-                      thickness: 1,
+                  // Back Button top left
+                  Positioned(
+                    left: 12,
+                    top: 40,
+                    child: IconButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                      },
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  // Background arches decoration
+                  Positioned(
+                    right: -40,
+                    top: -40,
+                    child: Container(
+                      width: 180,
+                      height: 180,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          width: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Title Text
+                  Positioned(
+                    left: 24,
+                    bottom: 32,
                     child: Text(
-                      localizations.orDivider,
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.4),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
+                      isFrench ? 'Compléter mon profil' : 'Complete my profile',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        height: 1.25,
                       ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Divider(
-                      color: Colors.white.withOpacity(0.1),
-                      thickness: 1,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 32),
-
-              // Social logins
-              Row(
+            ),
+            const SizedBox(height: 24),
+            // Profile Fields Form
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Google
-                  Expanded(
-                    child: InkWell(
-                      onTap: () {},
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF161719),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.05),
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'G',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
+                  Text(
+                    isFrench
+                        ? 'Veuillez renseigner vos informations pour finaliser votre inscription.'
+                        : 'Please fill in your details to finalize registration.',
+                    style: TextStyle(
+                      color: onSurface.withValues(alpha: 0.6),
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Last Name (Nom)
+                  TextField(
+                    controller: _lastNameController,
+                    style: TextStyle(color: onSurface),
+                    onChanged: (_) => setState(() {}),
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.person_outline),
+                      hintText: isFrench ? 'Nom' : 'Last Name',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // First Name (Prénom)
+                  TextField(
+                    controller: _firstNameController,
+                    style: TextStyle(color: onSurface),
+                    onChanged: (_) => setState(() {}),
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.person_outline),
+                      hintText: isFrench ? 'Prénom' : 'First Name',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // City (Ville)
+                  TextField(
+                    controller: _cityController,
+                    style: TextStyle(color: onSurface),
+                    onChanged: (_) => setState(() {}),
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.location_city_outlined),
+                      hintText: isFrench ? 'Ville' : 'City',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Email (Optionnel)
+                  TextField(
+                    controller: _emailController,
+                    style: TextStyle(color: onSurface),
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.email_outlined),
+                      hintText: isFrench ? 'E-mail (Optionnel)' : 'Email (Optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 36),
+
+                  // Submit Button
+                  ElevatedButton(
+                    onPressed: !isFormValid
+                        ? null
+                        : () async {
+                            final prefs = await SharedPreferences.getInstance();
+                            final name = '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
+                            await prefs.setString('profile_name', name);
+                            await prefs.setString('profile_email', _emailController.text.trim());
+                            await prefs.setString('profile_city', _cityController.text.trim());
+
+                            // Show success message
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isFrench
+                                      ? 'Votre profil a été enregistré avec succès !'
+                                      : 'Your profile has been saved successfully!',
+                                ),
+                                backgroundColor: primaryColor,
+                              ),
+                            );
+
+                            // Handle biometrics prompt setup
+                            await _handleBiometricsSetup();
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: theme.cardColor.withValues(alpha: 0.4),
+                      disabledForegroundColor: onSurface.withValues(alpha: 0.3),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      minimumSize: const Size(double.infinity, 52),
+                      elevation: isFormValid ? 2 : 0,
+                    ),
+                    child: Text(
+                      isFrench ? 'Enregistrer et continuer' : 'Save and continue',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  // Facebook
-                  Expanded(
-                    child: InkWell(
-                      onTap: () {},
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF161719),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.05),
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'f',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 40),
                 ],
               ),
-              const SizedBox(height: 48),
-
-              // Sign Up Button
-              ElevatedButton(
-                onPressed: () {
-                  final phone = _phoneController.text.trim();
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => OtpPage(
-                        phoneNumber: phone.isNotEmpty ? phone : '+9188******10',
-                      ),
-                    ),
-                  );
-                },
-                child: Text(localizations.signUp),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

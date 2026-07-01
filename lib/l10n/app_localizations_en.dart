@@ -93,11 +93,95 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navHome => 'Home';
 
   @override
-  String get navShop => 'Shop';
+  String get navShop => 'Groupages';
 
   @override
   String get navMarketplace => 'Marketplace';
 
   @override
   String get navProfile => 'Profile';
+
+  @override
+  String get selectCountry => 'Select Country';
+
+  @override
+  String get otpResent => 'OTP code resent successfully!';
+
+  @override
+  String get enter4Digits => 'Please enter a 4-digit code.';
+
+  @override
+  String get verifySuccessTitle => 'Verification Successful';
+
+  @override
+  String get verifySuccessBody => 'Welcome to the NFT Marketplace!';
+
+  @override
+  String get resendAction => 'Resend';
+
+  @override
+  String get searchOpened => 'Search opened!';
+
+  @override
+  String get homeRecharge => 'My orders';
+
+  @override
+  String get homePayments => 'Tontine';
+
+  @override
+  String get homeMyGifts => 'My Gifts';
+
+  @override
+  String get homePayRent => 'Pay your rent little by little';
+
+  @override
+  String get alreadyMember => 'Already have an account? Sign In';
+
+  @override
+  String get loginRequiredTitle => 'Login Required';
+
+  @override
+  String get loginRequiredMessage => 'Please log in to perform this action.';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get shopTitle => 'Partner Shops';
+
+  @override
+  String shopPhone(String phone) {
+    return 'Contact: $phone';
+  }
+
+  @override
+  String shopAddress(String address) {
+    return 'Address: $address';
+  }
+
+  @override
+  String shopHours(String hours) {
+    return 'Opening Hours: $hours';
+  }
+
+  @override
+  String get marketplaceTitle => 'Marketplace';
+
+  @override
+  String get buyProduct => 'Pay';
+
+  @override
+  String get paymentOptions => 'Payment Options';
+
+  @override
+  String get payInstallment => 'Little by little';
+
+  @override
+  String get payFull => 'Pay in full';
+
+  @override
+  String get profileTitle => 'My Profile';
+
+  @override
+  String get logout => 'Log Out';
 }
