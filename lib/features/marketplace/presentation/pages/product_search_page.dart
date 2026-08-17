@@ -1,8 +1,18 @@
-import 'package:flutter/material.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
-import 'package:bassyam/features/marketplace/presentation/pages/marketplace_page.dart';
-import 'package:bassyam/features/marketplace/presentation/pages/product_detail_page.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
+
+import 'package:dondoni/core/models/article.dart';
+import 'package:dondoni/core/network/api_client.dart';
+import 'package:dondoni/core/repositories/catalogue_repository.dart';
+import 'package:dondoni/core/widgets/vue_async.dart';
+
+import 'product_detail_page.dart';
+
+/// Recherche d'articles côté serveur.
+///
+/// La saisie est débattue pour ne pas envoyer une requête à chaque frappe.
 class ProductSearchPage extends StatefulWidget {
   final bool isGuest;
 
@@ -13,33 +23,50 @@ class ProductSearchPage extends StatefulWidget {
 }
 
 class _ProductSearchPageState extends State<ProductSearchPage> {
-  final TextEditingController _searchController = TextEditingController();
-  List<MarketProduct> _searchResults = MarketProduct.defaultProducts;
+  static const Duration _delaiSaisie = Duration(milliseconds: 350);
+
+  final TextEditingController _controleur = TextEditingController();
+  final CatalogueRepository _catalogue = CatalogueRepository();
+
+  Timer? _minuteur;
+  late Future<PageResponse<Article>> _resultats;
 
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(_onSearchChanged);
+    _resultats = _catalogue.articles();
+    _controleur.addListener(_surSaisie);
   }
 
   @override
   void dispose() {
-    _searchController.removeListener(_onSearchChanged);
-    _searchController.dispose();
+    _minuteur?.cancel();
+    _controleur.removeListener(_surSaisie);
+    _controleur.dispose();
     super.dispose();
   }
 
-  void _onSearchChanged() {
-    final query = _searchController.text.toLowerCase().trim();
+  void _surSaisie() {
+    _minuteur?.cancel();
+    _minuteur = Timer(_delaiSaisie, _lancerRecherche);
+  }
+
+  void _lancerRecherche() {
+    final terme = _controleur.text.trim();
     setState(() {
-      if (query.isEmpty) {
-        _searchResults = MarketProduct.defaultProducts;
-      } else {
-        _searchResults = MarketProduct.defaultProducts
-            .where((product) => product.name.toLowerCase().contains(query))
-            .toList();
-      }
+      _resultats = terme.isEmpty
+          ? _catalogue.articles()
+          : _catalogue.rechercherArticles(terme);
     });
+  }
+
+  void _ouvrirFiche(Article article) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProductDetailPage(article: article, isGuest: widget.isGuest),
+      ),
+    );
   }
 
   @override
@@ -62,21 +89,23 @@ class _ProductSearchPageState extends State<ProductSearchPage> {
           height: 44,
           decoration: BoxDecoration(
             color: theme.cardColor,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: onSurface.withValues(alpha: 0.08)),
           ),
           child: TextField(
-            controller: _searchController,
+            controller: _controleur,
             style: TextStyle(color: onSurface, fontSize: 14),
             autofocus: true,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _lancerRecherche(),
             decoration: InputDecoration(
               hintText: isFrench ? 'Rechercher un produit...' : 'Search product...',
               hintStyle: TextStyle(color: onSurface.withValues(alpha: 0.4), fontSize: 14),
               prefixIcon: Icon(Icons.search, color: onSurface.withValues(alpha: 0.4), size: 20),
-              suffixIcon: _searchController.text.isNotEmpty
+              suffixIcon: _controleur.text.isNotEmpty
                   ? IconButton(
                       icon: Icon(Icons.clear, color: onSurface.withValues(alpha: 0.4), size: 18),
-                      onPressed: () => _searchController.clear(),
+                      onPressed: () => _controleur.clear(),
                     )
                   : null,
               border: InputBorder.none,
@@ -85,97 +114,60 @@ class _ProductSearchPageState extends State<ProductSearchPage> {
           ),
         ),
       ),
-      body: _searchResults.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.search_off_rounded,
-                    size: 80,
-                    color: onSurface.withValues(alpha: 0.25),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    isFrench ? 'Aucun produit trouvé' : 'No products found',
-                    style: TextStyle(
-                      color: onSurface.withValues(alpha: 0.5),
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+      body: VueAsync<PageResponse<Article>>(
+        future: _resultats,
+        onRetry: _lancerRecherche,
+        estVide: (page) => page.estVide,
+        messageVide: isFrench ? 'Aucun produit trouvé' : 'No products found',
+        builder: (context, page) => SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isFrench
+                    ? 'Résultats de recherche (${page.totalElements})'
+                    : 'Search results (${page.totalElements})',
+                style: TextStyle(color: onSurface, fontSize: 18, fontWeight: FontWeight.bold),
               ),
-            )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    isFrench ? 'Résultats de recherche' : 'Search Results',
-                    style: TextStyle(
-                      color: onSurface,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 0.98,
-                    ),
-                    itemCount: _searchResults.length,
-                    itemBuilder: (context, index) {
-                      return _buildProductCard(_searchResults[index], localizations);
-                    },
-                  ),
-                ],
+              const SizedBox(height: 16),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.98,
+                ),
+                itemCount: page.contenu.length,
+                itemBuilder: (context, index) =>
+                    _construireCarte(page.contenu[index], localizations),
               ),
-            ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildProductCard(MarketProduct product, AppLocalizations localizations) {
-    final theme = Theme.of(context);
-    final primaryColor = theme.colorScheme.primary;
+  Widget _construireCarte(Article article, AppLocalizations localizations) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ProductDetailPage(
-              product: product,
-              isGuest: widget.isGuest,
-            ),
-          ),
-        );
-      },
+      onTap: () => _ouvrirFiche(article),
       child: Container(
         height: 180,
         decoration: BoxDecoration(
           color: const Color(0xFF161719),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(8),
           child: Stack(
             children: [
-              // Backdrop Image
-              Positioned.fill(
-                child: Image.asset(
-                  product.image,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              // Bottom Info Overlay with translucent card
+              Positioned.fill(child: ImageReseau(url: article.imagePrincipale)),
               Positioned(
                 bottom: 8,
                 left: 8,
@@ -184,7 +176,7 @@ class _ProductSearchPageState extends State<ProductSearchPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                   ),
                   child: Column(
@@ -192,7 +184,7 @@ class _ProductSearchPageState extends State<ProductSearchPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        product.name,
+                        article.nom,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -206,9 +198,9 @@ class _ProductSearchPageState extends State<ProductSearchPage> {
                         children: [
                           Expanded(
                             child: Text(
-                              product.priceText,
+                              article.prixFormate,
                               style: const TextStyle(
-                                color: Color(0xFFEF2B2D), // Burkina flag red
+                                color: Color(0xFFEF2B2D),
                                 fontWeight: FontWeight.bold,
                                 fontSize: 11,
                               ),
@@ -216,22 +208,12 @@ class _ProductSearchPageState extends State<ProductSearchPage> {
                           ),
                           const SizedBox(width: 4),
                           ElevatedButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => ProductDetailPage(
-                                    product: product,
-                                    isGuest: widget.isGuest,
-                                  ),
-                                ),
-                              );
-                            },
+                            onPressed: () => _ouvrirFiche(article),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primaryColor,
                               minimumSize: const Size(60, 26),
                               padding: const EdgeInsets.symmetric(horizontal: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                             ),
                             child: Text(
                               localizations.buyProduct,

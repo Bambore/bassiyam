@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bassyam/features/home/presentation/pages/home_page.dart';
-import 'package:bassyam/core/utils/biometric_helper.dart';
+
+import 'package:dondoni/core/network/api_exception.dart';
+import 'package:dondoni/core/repositories/profil_repository.dart';
+import 'package:dondoni/features/home/presentation/pages/home_page.dart';
+import 'package:dondoni/core/utils/biometric_helper.dart';
 
 class SignUpPage extends StatefulWidget {
-  const SignUpPage({super.key});
+  final String? phoneNumber;
+  const SignUpPage({super.key, this.phoneNumber});
 
   @override
   State<SignUpPage> createState() => _SignUpPageState();
@@ -15,6 +19,7 @@ class _SignUpPageState extends State<SignUpPage> {
   final TextEditingController _firstNameController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -38,7 +43,7 @@ class _SignUpPageState extends State<SignUpPage> {
           final theme = Theme.of(context);
           return AlertDialog(
             backgroundColor: theme.cardColor,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             title: Text(
               isFrench ? 'Sécurité biométrique' : 'Biometric Security',
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -84,9 +89,9 @@ class _SignUpPageState extends State<SignUpPage> {
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F5132),
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 child: Text(isFrench ? 'Activer' : 'Enable'),
               ),
@@ -127,9 +132,9 @@ class _SignUpPageState extends State<SignUpPage> {
             // Curved Green Header showing "Compléter mon profil"
             Container(
               height: 220,
-              decoration: const BoxDecoration(
-                color: Color(0xFF0F5132), // Forest Green
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(40),
                   bottomRight: Radius.circular(40),
                 ),
@@ -255,29 +260,65 @@ class _SignUpPageState extends State<SignUpPage> {
 
                   // Submit Button
                   ElevatedButton(
-                    onPressed: !isFormValid
+                    onPressed: !isFormValid || _isLoading
                         ? null
                         : () async {
-                            final prefs = await SharedPreferences.getInstance();
-                            final name = '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
-                            await prefs.setString('profile_name', name);
-                            await prefs.setString('profile_email', _emailController.text.trim());
-                            await prefs.setString('profile_city', _cityController.text.trim());
+                            setState(() {
+                              _isLoading = true;
+                            });
 
-                            // Show success message
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isFrench
-                                      ? 'Votre profil a été enregistré avec succès !'
-                                      : 'Your profile has been saved successfully!',
-                                ),
-                                backgroundColor: primaryColor,
-                              ),
-                            );
+                            try {
+                              // Le compte existe déjà (créé à la validation du
+                              // code SMS) : cette étape complète son profil.
+                              final nom =
+                                  '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}'
+                                      .trim();
 
-                            // Handle biometrics prompt setup
-                            await _handleBiometricsSetup();
+                              final profil = await ProfilRepository().mettreAJour(
+                                nomComplet: nom,
+                                email: _emailController.text.trim(),
+                                ville: _cityController.text.trim(),
+                                telephone: (widget.phoneNumber ?? '').replaceAll(' ', ''),
+                              );
+
+                              final prefs = await SharedPreferences.getInstance();
+                              await prefs.setString('profile_name', profil.nomComplet ?? nom);
+                              await prefs.setString('profile_email', profil.email ?? '');
+                              await prefs.setString('profile_city', profil.ville ?? '');
+                              if (widget.phoneNumber != null) {
+                                await prefs.setString('profile_phone', widget.phoneNumber!);
+                              }
+
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      isFrench
+                                          ? 'Votre profil a été enregistré avec succès !'
+                                          : 'Your profile has been saved successfully!',
+                                    ),
+                                    backgroundColor: primaryColor,
+                                  ),
+                                );
+
+                                await _handleBiometricsSetup();
+                              }
+                            } on ApiException catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(e.message),
+                                    backgroundColor: Colors.redAccent,
+                                  ),
+                                );
+                              }
+                            } finally {
+                              if (mounted) {
+                                setState(() {
+                                  _isLoading = false;
+                                });
+                              }
+                            }
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryColor,
@@ -285,18 +326,27 @@ class _SignUpPageState extends State<SignUpPage> {
                       disabledBackgroundColor: theme.cardColor.withValues(alpha: 0.4),
                       disabledForegroundColor: onSurface.withValues(alpha: 0.3),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       minimumSize: const Size(double.infinity, 52),
                       elevation: isFormValid ? 2 : 0,
                     ),
-                    child: Text(
-                      isFrench ? 'Enregistrer et continuer' : 'Save and continue',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            isFrench ? 'Enregistrer et continuer' : 'Save and continue',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
                   const SizedBox(height: 40),
                 ],

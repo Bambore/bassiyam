@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
 
 class CountryInfo {
   final String flag;
@@ -183,7 +183,7 @@ class _IntlPhoneInputState extends State<IntlPhoneInput> {
     return Container(
       decoration: BoxDecoration(
         color: theme.inputDecorationTheme.fillColor ?? const Color(0xFF161719),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [

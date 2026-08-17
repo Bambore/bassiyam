@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bassyam/features/auth/presentation/pages/sign_in_page.dart';
-import 'package:bassyam/features/home/presentation/pages/home_page.dart';
+import 'package:dondoni/features/auth/presentation/pages/sign_in_page.dart';
+import 'package:dondoni/features/home/presentation/pages/home_page.dart';
+import 'package:dondoni/core/network/api_client.dart';
 import 'biometric_lock_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -41,6 +42,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
     final prefs = await SharedPreferences.getInstance();
     final isFirstLaunch = prefs.getBool('is_first_launch') ?? true;
+    // La présence d'un jeton distingue une session ouverte du mode invité.
+    final estConnecte = await ApiClient().estConnecte();
 
     Widget nextScreen;
     if (isFirstLaunch) {
@@ -48,10 +51,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       nextScreen = const SignInPage();
     } else {
       final useBiometrics = prefs.getBool('use_biometrics') ?? false;
-      if (useBiometrics) {
+      if (useBiometrics && estConnecte) {
         nextScreen = const BiometricLockScreen();
       } else {
-        nextScreen = const HomePage(isGuest: true);
+        nextScreen = HomePage(isGuest: !estConnecte);
       }
     }
 
@@ -77,8 +80,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F5132), // Forest green matching brand theme
+      backgroundColor: primaryColor, // Matching brand theme
       body: FadeTransition(
         opacity: _fadeAnimation,
         child: Stack(
@@ -103,9 +107,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           color: Colors.white,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.account_balance_wallet_outlined,
-                          color: Color(0xFF0F5132),
+                          color: primaryColor,
                           size: 40,
                         ),
                       ),

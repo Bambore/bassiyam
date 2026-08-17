@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
 
 class CounterPage extends StatefulWidget {
   const CounterPage({super.key});

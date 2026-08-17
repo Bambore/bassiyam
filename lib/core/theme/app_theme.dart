@@ -16,7 +16,7 @@ class AppTheme {
         onPrimary: Colors.white,
         onSurface: Color(0xFF212529),
       ),
-      scaffoldBackgroundColor: const Color(0xFFF8F9FA),
+      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
       cardColor: const Color(0xFFECEFF1),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,

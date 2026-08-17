@@ -341,7 +341,7 @@ abstract class AppLocalizations {
   /// No description provided for @homePayRent.
   ///
   /// In en, this message translates to:
-  /// **'Pay your rent little by little'**
+  /// **'Pay for your articles at your own pace'**
   String get homePayRent;
 
   /// No description provided for @alreadyMember.

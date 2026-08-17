@@ -1,6 +1,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bassyam/app.dart';
+import 'package:dondoni/app.dart';
 
 void main() {
   testWidgets('Onboarding screens navigation smoke test', (WidgetTester tester) async {

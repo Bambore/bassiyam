@@ -132,7 +132,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeMyGifts => 'My Gifts';
 
   @override
-  String get homePayRent => 'Pay your rent little by little';
+  String get homePayRent => 'Pay for your articles at your own pace';
 
   @override
   String get alreadyMember => 'Already have an account? Sign In';

@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
-import 'package:bassyam/features/home/presentation/pages/home_page.dart';
-import 'package:bassyam/core/utils/biometric_helper.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
+import 'package:dondoni/features/home/presentation/pages/home_page.dart';
+import 'package:dondoni/core/utils/biometric_helper.dart';
 import 'sign_up_page.dart';
+
+import 'package:dondoni/core/network/api_exception.dart';
+import 'package:dondoni/core/repositories/profil_repository.dart';
+import 'package:dondoni/core/services/auth_service.dart';
 
 class OtpPage extends StatefulWidget {
   final String phoneNumber;
@@ -16,8 +20,10 @@ class OtpPage extends StatefulWidget {
 }
 
 class _OtpPageState extends State<OtpPage> {
-  final List<TextEditingController> _controllers = List.generate(4, (_) => TextEditingController());
-  final List<FocusNode> _focusNodes = List.generate(4, (_) => FocusNode());
+  final List<TextEditingController> _controllers = List.generate(6, (_) => TextEditingController());
+  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  final AuthService _auth = AuthService();
+  final ProfilRepository _profils = ProfilRepository();
 
   @override
   void dispose() {
@@ -31,7 +37,7 @@ class _OtpPageState extends State<OtpPage> {
   }
 
   void _nextField(String value, int index) {
-    if (value.length == 1 && index < 3) {
+    if (value.length == 1 && index < 5) {
       _focusNodes[index + 1].requestFocus();
     }
     if (value.isEmpty && index > 0) {
@@ -41,71 +47,109 @@ class _OtpPageState extends State<OtpPage> {
 
   Future<void> _verifyCode(AppLocalizations localizations) async {
     final code = _controllers.map((c) => c.text).join();
-    if (code.length < 4) {
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+    if (code.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(localizations.enter4Digits),
+          content: Text(isFrench ? 'Veuillez entrer un code à 6 chiffres.' : 'Please enter a 6-digit code.'),
           backgroundColor: Colors.redAccent,
         ),
       );
       return;
     }
 
-    final bool alreadyRegistered = widget.phoneNumber.replaceAll(' ', '').endsWith('0');
-    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+    // Show loading spinner
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: CircularProgressIndicator(color: Colors.white),
+      ),
+    );
 
-    // Show success dialog, then offer biometrics setup if already registered
-    if (mounted) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext context) {
-          final theme = Theme.of(context);
-          return AlertDialog(
-            backgroundColor: theme.cardColor,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Text(
-              localizations.verifySuccessTitle,
-              style: TextStyle(color: theme.colorScheme.onSurface, fontWeight: FontWeight.bold),
-            ),
-            content: Text(
-              alreadyRegistered
-                  ? (isFrench
-                      ? 'Vérification réussie ! Connexion en cours...'
-                      : 'Verification successful! Logging in...')
-                  : (isFrench
-                      ? 'Vérification réussie ! Veuillez compléter votre profil.'
-                      : 'Verification successful! Please complete your profile.'),
-              style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () async {
-                  Navigator.of(context).pop(); // dismiss dialog
-                  if (alreadyRegistered) {
-                    await _handleBiometricsSetup();
-                  } else {
-                    // Go to complete profile screen
-                    Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (context) => const SignUpPage()),
-                      (route) => false,
-                    );
-                  }
-                },
-                child: const Text(
-                  'OK',
-                  style: TextStyle(color: Color(0xFF0F5132), fontWeight: FontWeight.bold),
-                ),
-              )
-            ],
-          );
-        },
+    // Le backend crée le compte au premier code validé : il reste seulement à
+    // savoir si le profil a déjà été complété.
+    bool profilAComleter = false;
+
+    try {
+      await _auth.verifierOtp(
+        telephone: widget.phoneNumber.replaceAll(' ', ''),
+        code: code,
       );
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_phone', widget.phoneNumber);
+
+      final profil = await _profils.monProfil();
+      profilAComleter = (profil.nomComplet ?? '').trim().isEmpty;
+
+      if (mounted) Navigator.pop(context); // Ferme le voile de chargement
+    } on ApiException catch (e) {
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+        );
+      }
+      return;
     }
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        final theme = Theme.of(context);
+        return AlertDialog(
+          backgroundColor: theme.cardColor,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          title: Text(
+            localizations.verifySuccessTitle,
+            style: TextStyle(color: theme.colorScheme.onSurface, fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            !profilAComleter
+                ? (isFrench
+                    ? 'Vérification réussie ! Connexion en cours...'
+                    : 'Verification successful! Logging in...')
+                : (isFrench
+                    ? 'Vérification réussie ! Veuillez compléter votre profil.'
+                    : 'Verification successful! Please complete your profile.'),
+            style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                Navigator.of(context).pop();
+                if (!profilAComleter) {
+                  await _handleBiometricsSetup();
+                } else {
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (context) => SignUpPage(phoneNumber: widget.phoneNumber),
+                    ),
+                    (route) => false,
+                  );
+                }
+              },
+              child: Text(
+                'OK',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            )
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _handleBiometricsSetup() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_phone', widget.phoneNumber);
     final hasBiometrics = await BiometricHelper.isBiometricsAvailable();
     final isFrench = Localizations.localeOf(context).languageCode == 'fr';
 
@@ -117,7 +161,7 @@ class _OtpPageState extends State<OtpPage> {
           final theme = Theme.of(context);
           return AlertDialog(
             backgroundColor: theme.cardColor,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             title: Text(
               isFrench ? 'Sécurité biométrique' : 'Biometric Security',
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -163,9 +207,9 @@ class _OtpPageState extends State<OtpPage> {
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F5132),
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 child: Text(isFrench ? 'Activer' : 'Enable'),
               ),
@@ -202,9 +246,9 @@ class _OtpPageState extends State<OtpPage> {
             // Immersive brand green curved header matching SignInPage design
             Container(
               height: 230,
-              decoration: const BoxDecoration(
-                color: Color(0xFF0F5132), // Forest Green
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(40),
                   bottomRight: Radius.circular(40),
                 ),
@@ -275,12 +319,12 @@ class _OtpPageState extends State<OtpPage> {
                     ),
                   ),
                   const SizedBox(height: 48),
-                  // 4 digit inputs
+                  // 6 digit inputs
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: List.generate(4, (index) {
+                    children: List.generate(6, (index) {
                       return SizedBox(
-                        width: 60,
+                        width: 45,
                         child: TextField(
                           controller: _controllers[index],
                           focusNode: _focusNodes[index],
@@ -349,7 +393,7 @@ class _OtpPageState extends State<OtpPage> {
                       backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       minimumSize: const Size(double.infinity, 52),
                     ),

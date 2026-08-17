@@ -1,12 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
-import 'package:bassyam/features/auth/presentation/pages/sign_in_page.dart';
-import 'package:bassyam/features/groupage/presentation/pages/groupage_page.dart';
-import 'package:bassyam/features/tontine/presentation/pages/tontine_page.dart';
-import 'package:bassyam/features/marketplace/presentation/pages/marketplace_page.dart';
-import 'package:bassyam/features/marketplace/presentation/pages/product_search_page.dart';
-import 'package:bassyam/features/profile/presentation/pages/profile_page.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
+import 'package:dondoni/features/auth/presentation/pages/sign_in_page.dart';
+import 'package:dondoni/features/groupage/presentation/pages/groupage_page.dart';
+import 'package:dondoni/features/tontine/presentation/pages/tontine_page.dart';
+import 'package:dondoni/features/marketplace/presentation/pages/marketplace_page.dart';
+import 'package:dondoni/features/marketplace/presentation/pages/product_search_page.dart';
+import 'package:dondoni/features/profile/presentation/pages/profile_page.dart';
+import 'package:dondoni/features/notifications/presentation/pages/notifications_page.dart';
+import 'package:dondoni/features/marketplace/presentation/pages/product_detail_page.dart';
+import 'package:dondoni/features/groupage/presentation/pages/groupage_detail_page.dart';
+
+import 'package:dondoni/core/models/article.dart';
+import 'package:dondoni/core/models/categorie.dart';
+import 'package:dondoni/core/models/groupage.dart';
+import 'package:dondoni/core/network/api_client.dart';
+import 'package:dondoni/core/network/api_exception.dart';
+import 'package:dondoni/core/repositories/catalogue_repository.dart';
+import 'package:dondoni/core/repositories/groupage_repository.dart';
+import 'package:dondoni/core/repositories/profil_repository.dart';
+import 'package:dondoni/core/widgets/vue_async.dart';
 
 class HomePage extends StatefulWidget {
   final bool isGuest;
@@ -17,20 +30,42 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final CatalogueRepository _catalogue = CatalogueRepository();
+  final GroupageRepository _groupages = GroupageRepository();
+  final ProfilRepository _profils = ProfilRepository();
+
   int _currentIndex = 0;
-  String _profileName = "Asgar WRTeam";
+  String _profileName = '';
+
+  late Future<List<Categorie>> _categories;
+  late Future<PageResponse<Article>> _articlesEnAvant;
+  late Future<PageResponse<Groupage>> _groupagesEnAvant;
 
   @override
   void initState() {
     super.initState();
+    _categories = _catalogue.categoriesProduits();
+    _articlesEnAvant = _catalogue.articles(taille: 4);
+    _groupagesEnAvant = _groupages.disponibles(taille: 4);
     _loadProfileName();
   }
 
+  /// Nom affiché dans l'entête : cache local d'abord, profil serveur ensuite.
   Future<void> _loadProfileName() async {
     final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _profileName = prefs.getString('profile_name') ?? "Asgar WRTeam";
-    });
+    if (mounted) {
+      setState(() => _profileName = prefs.getString('profile_name') ?? '');
+    }
+
+    if (widget.isGuest) return;
+    try {
+      final profil = await _profils.monProfil();
+      if (!mounted) return;
+      setState(() => _profileName = profil.nomComplet ?? _profileName);
+      await prefs.setString('profile_name', profil.nomComplet ?? '');
+    } on ApiException {
+      // Le nom en cache reste affiché.
+    }
   }
 
   bool _checkGuestAction(BuildContext context) {
@@ -130,29 +165,11 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 24),
         _buildSectionHeader(localizations.topCollection),
         const SizedBox(height: 16),
-        _buildNftGrid(
-          image1: 'assets/images/nft_bubbles.png',
-          title1: 'Soft Moize',
-          author1: 'Cody ...',
-          price1: '2.65',
-          image2: 'assets/images/nft_art.png',
-          title2: 'Alience girls',
-          author2: 'Tom Fisher',
-          price2: '3.65',
-        ),
+        _grilleArticles(),
         const SizedBox(height: 24),
         _buildSectionHeader(localizations.topAuctions),
         const SizedBox(height: 16),
-        _buildNftGrid(
-          image1: 'assets/images/nft_illustrations.png',
-          title1: 'Wavy Mind',
-          author1: 'Esther ...',
-          price1: '4.20',
-          image2: 'assets/images/nft_bubbles.png',
-          title2: 'Spherical Cosmos',
-          author2: 'Alice V.',
-          price2: '5.10',
-        ),
+        _grilleGroupages(),
       ],
     );
   }
@@ -231,12 +248,14 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           // Notifications Bell icon
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
+          IconButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const NotificationsPage()),
+              );
+            },
+            icon: const Icon(
               Icons.notifications_none_outlined,
               color: Color(0xFFFFD23F), // Matching exact yellow color
               size: 26,
@@ -277,118 +296,167 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // Horizontal scrollable categories
+  // Catégories du marché, chargées depuis le backend
   Widget _buildCategoriesList() {
-    final categoriesList = [
-      {'name': 'Art', 'image': 'assets/images/nft_art.png'},
-      {'name': 'Illustrations', 'image': 'assets/images/nft_illustrations.png'},
-      {'name': '3D Bubbles', 'image': 'assets/images/nft_bubbles.png'},
-    ];
-
     return SizedBox(
       height: 140,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-        scrollDirection: Axis.horizontal,
-        itemCount: categoriesList.length,
-        itemBuilder: (context, index) {
-          final cat = categoriesList[index];
-          return GestureDetector(
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Category: ${cat['name']}')),
-              );
-            },
-            child: Container(
-              width: 180,
-              margin: const EdgeInsets.symmetric(horizontal: 6.0),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                image: DecorationImage(
-                  image: AssetImage(cat['image']!),
-                  fit: BoxFit.cover,
-                ),
-              ),
+      child: VueAsync<List<Categorie>>(
+        future: _categories,
+        onRetry: () => setState(() => _categories = _catalogue.categoriesProduits()),
+        builder: (context, categories) => ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          scrollDirection: Axis.horizontal,
+          itemCount: categories.length,
+          itemBuilder: (context, index) {
+            final categorie = categories[index];
+            return GestureDetector(
+              // Le marché applique ensuite son propre filtre par catégorie.
+              onTap: () => setState(() => _currentIndex = 2),
               child: Container(
+                width: 180,
+                margin: const EdgeInsets.symmetric(horizontal: 6.0),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withOpacity(0.1),
-                      Colors.black.withOpacity(0.7),
-                    ],
+                  image: DecorationImage(
+                    image: ImageReseau.provider(categorie.imageUrl),
+                    fit: BoxFit.cover,
                   ),
                 ),
-                alignment: Alignment.bottomCenter,
-                padding: const EdgeInsets.all(12.0),
-                child: Text(
-                  cat['name']!,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.1),
+                        Colors.black.withValues(alpha: 0.7),
+                      ],
+                    ),
+                  ),
+                  alignment: Alignment.bottomCenter,
+                  padding: const EdgeInsets.all(12.0),
+                  child: Text(
+                    categorie.nom,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
               ),
-            ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// « Top collection » : les articles les plus récents du marché.
+  Widget _grilleArticles() {
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: VueAsync<PageResponse<Article>>(
+        future: _articlesEnAvant,
+        onRetry: () => setState(() => _articlesEnAvant = _catalogue.articles(taille: 4)),
+        estVide: (page) => page.estVide,
+        messageVide: isFrench ? 'Le catalogue est vide.' : 'The catalogue is empty.',
+        builder: (context, page) {
+          final articles = page.contenu.take(2).toList();
+          return Row(
+            children: [
+              for (var i = 0; i < articles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(
+                  child: _carteVisuelle(
+                    imageUrl: articles[i].imagePrincipale,
+                    titre: articles[i].nom,
+                    sousTitre: articles[i].boutiqueNom ?? '',
+                    prix: articles[i].prixFormate,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ProductDetailPage(
+                          article: articles[i],
+                          isGuest: widget.isGuest,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              // Conserve la grille à deux colonnes même avec un seul article.
+              if (articles.length == 1) ...[
+                const SizedBox(width: 12),
+                const Expanded(child: SizedBox()),
+              ],
+            ],
           );
         },
       ),
     );
   }
 
-  // NFT Items Grid columns
-  Widget _buildNftGrid({
-    required String image1,
-    required String title1,
-    required String author1,
-    required String price1,
-    required String image2,
-    required String title2,
-    required String author2,
-    required String price2,
-  }) {
+  /// « Top enchères » : les groupages ouverts aux adhésions.
+  Widget _grilleGroupages() {
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildNftCard(
-              image: image1,
-              title: title1,
-              author: author1,
-              price: price1,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _buildNftCard(
-              image: image2,
-              title: title2,
-              author: author2,
-              price: price2,
-            ),
-          ),
-        ],
+      child: VueAsync<PageResponse<Groupage>>(
+        future: _groupagesEnAvant,
+        onRetry: () => setState(() => _groupagesEnAvant = _groupages.disponibles(taille: 4)),
+        estVide: (page) => page.estVide,
+        messageVide: isFrench ? 'Aucun groupage ouvert.' : 'No open group buy.',
+        builder: (context, page) {
+          final items = page.contenu.take(2).toList();
+          return Row(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(
+                  child: _carteVisuelle(
+                    imageUrl: items[i].imagePrincipale,
+                    titre: items[i].titre,
+                    sousTitre:
+                        '${items[i].nombreParticipants}/${items[i].nombreParticipantsCible}',
+                    prix: items[i].montantFormate,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => GroupageDetailPage(
+                          groupageId: items[i].id,
+                          isGuest: widget.isGuest,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (items.length == 1) ...[
+                const SizedBox(width: 12),
+                const Expanded(child: SizedBox()),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
 
-  // Single card detail block
-  Widget _buildNftCard({
-    required String image,
-    required String title,
-    required String author,
-    required String price,
+  /// Carte visuelle partagée par les deux sections de l'accueil.
+  Widget _carteVisuelle({
+    required String? imageUrl,
+    required String titre,
+    required String sousTitre,
+    required String prix,
+    required VoidCallback onTap,
   }) {
     return GestureDetector(
-      onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Tapped: $title')),
-        );
-      },
+      onTap: onTap,
       child: Container(
         height: 240,
         decoration: BoxDecoration(
@@ -400,14 +468,7 @@ class _HomePageState extends State<HomePage> {
           borderRadius: BorderRadius.circular(16),
           child: Stack(
             children: [
-              // Backdrop Image
-              Positioned.fill(
-                child: Image.asset(
-                  image,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              // Bottom Info Overlay with translucent card
+              Positioned.fill(child: ImageReseau(url: imageUrl)),
               Positioned(
                 bottom: 0,
                 left: 0,
@@ -419,8 +480,8 @@ class _HomePageState extends State<HomePage> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Colors.black.withOpacity(0.2),
-                        Colors.black.withOpacity(0.85),
+                        Colors.black.withValues(alpha: 0.2),
+                        Colors.black.withValues(alpha: 0.85),
                       ],
                     ),
                   ),
@@ -429,7 +490,7 @@ class _HomePageState extends State<HomePage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        title,
+                        titre,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -441,79 +502,35 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          // Mini Profile photo
-                          Container(
-                            width: 16,
-                            height: 16,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white30,
-                            ),
-                            child: const Icon(Icons.person, size: 10, color: Colors.white),
-                          ),
-                          const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              author,
+                              sousTitre,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.7),
+                                color: Colors.white.withValues(alpha: 0.7),
                                 fontSize: 11,
                               ),
                             ),
                           ),
-                          // Price tag
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
                               color: const Color(0xFFFFD23F),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.diamond_outlined, size: 10, color: Colors.black),
-                                const SizedBox(width: 2),
-                                Text(
-                                  price,
-                                  style: const TextStyle(
-                                    color: Colors.black,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              prix,
+                              style: const TextStyle(
+                                color: Colors.black,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 10,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ],
-                  ),
-                ),
-              ),
-              // Like/Favorite button top right
-              Positioned(
-                top: 8,
-                right: 8,
-                child: GestureDetector(
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Added to Favorites!')),
-                    );
-                  },
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.4),
-                    ),
-                    child: const Icon(
-                      Icons.favorite_border,
-                      color: Colors.white,
-                      size: 16,
-                    ),
                   ),
                 ),
               ),
@@ -638,18 +655,18 @@ class _HomePageState extends State<HomePage> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFFE8F5E9), // Light green
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1), // Light shade of primary
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: const Color(0xFF0F5132), size: 20),
+              Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
               const SizedBox(width: 6),
               Text(
                 label,
-                style: const TextStyle(
-                  color: Color(0xFF0F5132),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
                 ),
@@ -827,7 +844,7 @@ class _HomePageState extends State<HomePage> {
       width: 80,
       height: 80,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F5132), // Dark green color
+        color: Theme.of(context).colorScheme.primary, // Navy Blue primary
         borderRadius: BorderRadius.circular(16),
       ),
       child: Stack(
@@ -891,7 +908,7 @@ class _HomePageState extends State<HomePage> {
       width: 80,
       height: 80,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F5132), // Dark green color
+        color: Theme.of(context).colorScheme.primary, // Navy Blue primary
         borderRadius: BorderRadius.circular(16),
       ),
       child: Stack(
@@ -991,7 +1008,7 @@ class _HomePageState extends State<HomePage> {
       width: 80,
       height: 80,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F5132), // Dark green background
+        color: Theme.of(context).colorScheme.primary, // Navy Blue primary
         borderRadius: BorderRadius.circular(16),
       ),
       child: Stack(

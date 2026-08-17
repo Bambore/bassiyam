@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dondoni/core/network/api_exception.dart';
+import 'package:dondoni/core/repositories/profil_repository.dart';
+
 class EditProfilePage extends StatefulWidget {
   final String currentName;
   final String currentEmail;
@@ -19,9 +22,13 @@ class EditProfilePage extends StatefulWidget {
 
 class _EditProfilePageState extends State<EditProfilePage> {
   final _formKey = GlobalKey<FormState>();
+  final ProfilRepository _profils = ProfilRepository();
+
   late TextEditingController _nameController;
   late TextEditingController _emailController;
   late TextEditingController _cityController;
+
+  bool _enregistrement = false;
 
   @override
   void initState() {
@@ -39,20 +46,41 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.dispose();
   }
 
+  /// Enregistre le profil sur le serveur, puis rafraîchit le cache local.
+  ///
+  /// L'écran ne se ferme pas si l'appel échoue : la saisie reste récupérable.
   Future<void> _saveProfile() async {
-    if (_formKey.currentState!.validate()) {
-      final name = _nameController.text.trim();
-      final city = _cityController.text.trim();
-      final email = _emailController.text.trim();
+    if (!_formKey.currentState!.validate() || _enregistrement) return;
+
+    final name = _nameController.text.trim();
+    final city = _cityController.text.trim();
+    final email = _emailController.text.trim();
+
+    setState(() => _enregistrement = true);
+
+    try {
+      final profil = await _profils.mettreAJour(
+        nomComplet: name,
+        email: email,
+        ville: city,
+      );
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('profile_name', name);
-      await prefs.setString('profile_city', city);
-      await prefs.setString('profile_email', email);
+      await prefs.setString('profile_name', profil.nomComplet ?? name);
+      await prefs.setString('profile_city', profil.ville ?? city);
+      await prefs.setString('profile_email', profil.email ?? email);
 
       if (mounted) {
-        Navigator.pop(context, true); // return true to indicate success and trigger reload
+        Navigator.pop(context, true);
       }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: Colors.red.shade700, content: Text(e.message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _enregistrement = false);
     }
   }
 
@@ -72,9 +100,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
             // Curved Green Header showing "Informations personnelles"
             Container(
               height: 220,
-              decoration: const BoxDecoration(
-                color: Color(0xFF0F5132), // Forest Green
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(40),
                   bottomRight: Radius.circular(40),
                 ),
@@ -204,7 +232,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         backgroundColor: primaryColor,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         minimumSize: const Size(double.infinity, 52),
                       ),

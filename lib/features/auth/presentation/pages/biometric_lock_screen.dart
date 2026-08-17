@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:bassyam/core/utils/biometric_helper.dart';
-import 'package:bassyam/features/home/presentation/pages/home_page.dart';
+import 'package:dondoni/core/utils/biometric_helper.dart';
+import 'package:dondoni/features/home/presentation/pages/home_page.dart';
 
 class BiometricLockScreen extends StatefulWidget {
   const BiometricLockScreen({super.key});
@@ -43,8 +43,9 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F5132), // Brand Forest Green
+      backgroundColor: primaryColor, // Brand Forest Green
       body: Stack(
         children: [
           // Centered Unlock Controls
@@ -92,9 +93,9 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
                   onPressed: _authenticate,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF0F5132),
+                    foregroundColor: primaryColor,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     minimumSize: const Size(160, 48),
                     elevation: 2,

@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
-import 'package:bassyam/features/shop/presentation/pages/shop_page.dart';
-import 'package:bassyam/features/marketplace/presentation/pages/marketplace_page.dart';
-import 'package:bassyam/features/auth/presentation/pages/sign_in_page.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
+import 'package:dondoni/features/auth/presentation/pages/sign_in_page.dart';
 
+import 'package:dondoni/core/models/article.dart';
+import 'package:dondoni/core/models/commande.dart';
+import 'package:dondoni/core/network/api_exception.dart';
+import 'package:dondoni/core/repositories/commande_repository.dart';
+import 'package:dondoni/core/utils/formatters.dart';
+import 'package:dondoni/core/widgets/vue_async.dart';
+
+/// Fiche produit : galerie, boutique vendeuse et modalités de règlement.
 class ProductDetailPage extends StatefulWidget {
-  final MarketProduct product;
+  final Article article;
   final bool isGuest;
 
   const ProductDetailPage({
     super.key,
-    required this.product,
+    required this.article,
     required this.isGuest,
   });
 
@@ -19,176 +25,199 @@ class ProductDetailPage extends StatefulWidget {
 }
 
 class _ProductDetailPageState extends State<ProductDetailPage> {
-  int _activeImageIndex = 0;
+  final CommandeRepository _commandes = CommandeRepository();
 
-  bool _checkGuestAction(BuildContext context) {
-    if (widget.isGuest) {
-      final localizations = AppLocalizations.of(context)!;
-      final theme = Theme.of(context);
-      showDialog(
-        context: context,
-        builder: (context) {
-          return AlertDialog(
-            backgroundColor: theme.cardColor,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Text(
-              localizations.loginRequiredTitle,
+  int _imageActive = 0;
+  bool _commandeEnCours = false;
+
+  Article get _article => widget.article;
+
+  // ── Garde du mode invité ──────────────────────────────────────────────────
+
+  bool _bloqueSiInvite(BuildContext context) {
+    if (!widget.isGuest) return false;
+
+    final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: theme.cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        title: Text(
+          localizations.loginRequiredTitle,
+          style: TextStyle(color: theme.colorScheme.onSurface, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          localizations.loginRequiredMessage,
+          style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              localizations.cancel,
               style: TextStyle(
-                color: theme.colorScheme.onSurface,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                 fontWeight: FontWeight.bold,
               ),
             ),
-            content: Text(
-              localizations.loginRequiredMessage,
-              style: TextStyle(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const SignInPage()));
+            },
+            child: Text(
+              localizations.signIn,
+              style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(
-                  localizations.cancel,
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context); // Dismiss dialog
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SignInPage(),
-                    ),
-                  );
-                },
-                child: Text(
-                  localizations.signIn,
-                  style: TextStyle(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      );
-      return true;
-    }
-    return false;
+          ),
+        ],
+      ),
+    );
+    return true;
   }
 
-  void _showShopDetails(PartnerShop shop, AppLocalizations localizations) {
+  // ── Commande ──────────────────────────────────────────────────────────────
+
+  Future<void> _commanderComptant() async {
+    if (_bloqueSiInvite(context)) return;
+    await _passerCommande(() => _commandes.commanderComptant(articleId: _article.id));
+  }
+
+  Future<void> _commanderEchelonne() async {
+    if (_bloqueSiInvite(context)) return;
+
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+    final nombre = await _choisirNombreEcheances(isFrench);
+    if (nombre == null) return;
+
+    await _passerCommande(
+      () => _commandes.commanderEchelonne(articleId: _article.id, nombreEcheances: nombre),
+    );
+  }
+
+  /// Propose les découpages d'échéancier les plus courants.
+  Future<int?> _choisirNombreEcheances(bool isFrench) {
+    final theme = Theme.of(context);
+
+    return showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: theme.cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        title: Text(
+          isFrench ? 'Payer petit à petit' : 'Pay step by step',
+          style: TextStyle(color: theme.colorScheme.onSurface, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [2, 3, 6, 12].map((mois) {
+            final mensualite = _article.prix / mois;
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                isFrench ? '$mois mensualités' : '$mois instalments',
+                style: TextStyle(color: theme.colorScheme.onSurface),
+              ),
+              subtitle: Text(
+                Formatters.fcfaParMois(mensualite.round()),
+                style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold),
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+              onTap: () => Navigator.pop(context, mois),
+            );
+          }).toList(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(AppLocalizations.of(context)!.cancel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _passerCommande(Future<Commande> Function() action) async {
+    setState(() => _commandeEnCours = true);
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
+
+    try {
+      final commande = await action();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          content: Text(
+            isFrench
+                ? 'Commande ${commande.reference} enregistrée — ${commande.montantFormate}.'
+                : 'Order ${commande.reference} placed — ${commande.montantFormate}.',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: Colors.red.shade700, content: Text(e.message)),
+      );
+    } finally {
+      if (mounted) setState(() => _commandeEnCours = false);
+    }
+  }
+
+  // ── Boutique ──────────────────────────────────────────────────────────────
+
+  void _afficherBoutique(AppLocalizations localizations) {
     final theme = Theme.of(context);
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
 
     showDialog(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: theme.cardColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            shop.name,
-            style: TextStyle(
-              color: onSurface,
-              fontWeight: FontWeight.bold,
-              fontSize: 20,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      builder: (context) => AlertDialog(
+        backgroundColor: theme.cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        title: Text(
+          _article.boutiqueNom ?? '—',
+          style: TextStyle(color: onSurface, fontWeight: FontWeight.bold, fontSize: 20),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_article.categorieNom != null)
               Text(
-                shop.category,
-                style: TextStyle(
-                  color: primaryColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                _article.categorieNom!,
+                style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Icon(Icons.phone, size: 18, color: primaryColor),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    localizations.shopPhone(_article.boutiqueTelephone ?? '—'),
+                    style: TextStyle(color: onSurface.withValues(alpha: 0.8)),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.phone, size: 18, color: primaryColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      localizations.shopPhone(shop.phone),
-                      style: TextStyle(color: onSurface.withValues(alpha: 0.8)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.location_on, size: 18, color: primaryColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      localizations.shopAddress(shop.address),
-                      style: TextStyle(color: onSurface.withValues(alpha: 0.8)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.access_time, size: 18, color: primaryColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      localizations.shopHours(shop.hours),
-                      style: TextStyle(color: onSurface.withValues(alpha: 0.8)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                'Fermer',
-                style: TextStyle(
-                  color: onSurface.withValues(alpha: 0.5),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Appel de ${shop.name} en cours...')),
-                );
-              },
-              icon: const Icon(Icons.phone, color: Colors.white, size: 16),
-              label: const Text('Appeler'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColor,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                minimumSize: const Size(100, 36),
-              ),
+              ],
             ),
           ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(localizations.cancel),
+          ),
+        ],
+      ),
     );
   }
+
+  // ── Rendu ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -196,14 +225,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final theme = Theme.of(context);
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
+    final isFrench = Localizations.localeOf(context).languageCode == 'fr';
 
-    // Simulate other associated images using available assets
-    final List<String> images = [
-      widget.product.image,
-      'assets/images/nft_art.png',
-      'assets/images/nft_illustrations.png',
-      'assets/images/nft_bubbles.png',
-    ];
+    final galerie = _article.galerie;
+    final indexSur = galerie.isEmpty ? 0 : _imageActive.clamp(0, galerie.length - 1);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -215,7 +240,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          widget.product.name,
+          _article.nom,
           style: TextStyle(color: onSurface, fontWeight: FontWeight.bold, fontSize: 18),
         ),
       ),
@@ -227,59 +252,53 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Main Image View
                   Container(
                     height: 250,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(8),
                       image: DecorationImage(
-                        image: AssetImage(images[_activeImageIndex]),
+                        image: ImageReseau.provider(galerie.isEmpty ? null : galerie[indexSur]),
                         fit: BoxFit.cover,
                       ),
                     ),
                   ),
                   const SizedBox(height: 16),
 
-                  // Carousel Indicators / Thumbnails Row
-                  SizedBox(
-                    height: 60,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: images.length,
-                      itemBuilder: (context, index) {
-                        final isSelected = index == _activeImageIndex;
-                        return GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _activeImageIndex = index;
-                            });
-                          },
-                          child: Container(
-                            width: 60,
-                            margin: const EdgeInsets.only(right: 12),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: isSelected
-                                  ? Border.all(color: primaryColor, width: 2)
-                                  : Border.all(color: onSurface.withValues(alpha: 0.1)),
-                              image: DecorationImage(
-                                image: AssetImage(images[index]),
-                                fit: BoxFit.cover,
+                  if (galerie.length > 1)
+                    SizedBox(
+                      height: 60,
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: galerie.length,
+                        itemBuilder: (context, index) {
+                          final estSelectionnee = index == indexSur;
+                          return GestureDetector(
+                            onTap: () => setState(() => _imageActive = index),
+                            child: Container(
+                              width: 60,
+                              margin: const EdgeInsets.only(right: 12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: estSelectionnee
+                                    ? Border.all(color: primaryColor, width: 2)
+                                    : Border.all(color: onSurface.withValues(alpha: 0.1)),
+                                image: DecorationImage(
+                                  image: ImageReseau.provider(galerie[index]),
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 24),
 
-                  // Product Details Info
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        widget.product.category,
+                        _article.categorieNom ?? '',
                         style: TextStyle(
                           color: theme.colorScheme.secondary,
                           fontWeight: FontWeight.bold,
@@ -289,11 +308,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFD23F), // Gold price tag
+                          color: const Color(0xFFFFD23F),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          widget.product.priceText,
+                          _article.prixFormate,
                           style: const TextStyle(
                             color: Colors.black,
                             fontWeight: FontWeight.bold,
@@ -303,74 +322,84 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+
+                  // Disponibilité : le stock conditionne la commande.
+                  Text(
+                    _article.disponible && _article.stock > 0
+                        ? (isFrench ? 'En stock (${_article.stock})' : 'In stock (${_article.stock})')
+                        : (isFrench ? 'Rupture de stock' : 'Out of stock'),
+                    style: TextStyle(
+                      color: _article.disponible && _article.stock > 0
+                          ? Colors.green.shade600
+                          : Colors.red.shade600,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
                   const SizedBox(height: 16),
 
-                  // Partner Shop Row (clickable to view details)
-                  Card(
-                    color: theme.cardColor,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    child: InkWell(
-                      onTap: () => _showShopDetails(widget.product.shop, localizations),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: primaryColor.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
+                  if (_article.boutiqueNom != null)
+                    Card(
+                      color: theme.cardColor,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      child: InkWell(
+                        onTap: () => _afficherBoutique(localizations),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: primaryColor.withValues(alpha: 0.1),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(Icons.storefront, color: primaryColor, size: 20),
                               ),
-                              child: Icon(Icons.storefront, color: primaryColor, size: 20),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Offert par',
-                                    style: TextStyle(
-                                      color: onSurface.withValues(alpha: 0.5),
-                                      fontSize: 11,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isFrench ? 'Offert par' : 'Sold by',
+                                      style: TextStyle(
+                                        color: onSurface.withValues(alpha: 0.5),
+                                        fontSize: 11,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    widget.product.shop.name,
-                                    style: TextStyle(
-                                      color: onSurface,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
+                                    Text(
+                                      _article.boutiqueNom!,
+                                      style: TextStyle(
+                                        color: onSurface,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              color: onSurface.withValues(alpha: 0.3),
-                              size: 14,
-                            ),
-                          ],
+                              Icon(
+                                Icons.arrow_forward_ios_rounded,
+                                color: onSurface.withValues(alpha: 0.3),
+                                size: 14,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
                   const SizedBox(height: 20),
 
-                  // Description title & text
                   Text(
                     'Description',
-                    style: TextStyle(
-                      color: onSurface,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                    style: TextStyle(color: onSurface, fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    widget.product.description,
+                    _article.description ?? (isFrench ? 'Aucune description.' : 'No description.'),
                     style: TextStyle(
                       color: onSurface.withValues(alpha: 0.7),
                       fontSize: 14,
@@ -382,7 +411,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             ),
           ),
 
-          // Bottom Action bar
           Container(
             padding: const EdgeInsets.all(16.0),
             decoration: BoxDecoration(
@@ -400,19 +428,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () {
-                        if (!_checkGuestAction(context)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Paiement échelonné initié pour ${widget.product.name} !'),
-                            ),
-                          );
-                        }
-                      },
+                      // L'échelonnement n'est proposé que si l'article l'autorise.
+                      onPressed: _commandeEnCours || !_article.paiementEchelonneAutorise
+                          ? null
+                          : _commanderEchelonne,
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: primaryColor, width: 2),
                         foregroundColor: primaryColor,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         minimumSize: const Size(0, 50),
                       ),
                       child: Text(
@@ -424,25 +447,23 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () {
-                        if (!_checkGuestAction(context)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Paiement intégral initié pour ${widget.product.name} !'),
-                            ),
-                          );
-                        }
-                      },
+                      onPressed: _commandeEnCours ? null : _commanderComptant,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryColor,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         minimumSize: const Size(0, 50),
                       ),
-                      child: Text(
-                        localizations.payFull,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
+                      child: _commandeEnCours
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : Text(
+                              localizations.payFull,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
                     ),
                   ),
                 ],

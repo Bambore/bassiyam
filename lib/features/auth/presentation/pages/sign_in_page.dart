@@ -1,9 +1,10 @@
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
-import 'package:bassyam/core/utils/intl_phone_input.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
+import 'package:dondoni/core/utils/intl_phone_input.dart';
 import 'otp_page.dart';
+import 'package:dondoni/features/home/presentation/pages/home_page.dart';
+import 'package:dondoni/core/network/api_exception.dart';
+import 'package:dondoni/core/services/auth_service.dart';
 
 class GoogleIconWidget extends StatelessWidget {
   const GoogleIconWidget({super.key});
@@ -79,6 +80,7 @@ class _SignInPageState extends State<SignInPage> {
   final TextEditingController _phoneController = TextEditingController();
   String _dialCode = '+226';
   bool _acceptedTerms = false;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -94,14 +96,74 @@ class _SignInPageState extends State<SignInPage> {
     super.dispose();
   }
 
-  bool get _isIOSDevice {
-    if (kIsWeb) return false;
-    try {
-      return Platform.isIOS;
-    } catch (_) {
-      return false;
+  void _handleGoogleSignIn(BuildContext context, ThemeData theme, bool isFrench) async {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            decoration: BoxDecoration(
+              color: theme.cardColor,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Text(
+                  isFrench ? 'Connexion en cours...' : 'Signing in...',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    final token = await AuthService().loginWithGoogle();
+
+    if (context.mounted) {
+      Navigator.of(context).pop(); // dismiss loading dialog
+    }
+
+    if (token != null) {
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (context) => const HomePage(isGuest: false)),
+          (route) => false,
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isFrench
+                  ? 'Échec de la connexion avec Google'
+                  : 'Google sign-in failed',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -123,9 +185,9 @@ class _SignInPageState extends State<SignInPage> {
             // Immersive brand green header container with curved bottom and arches
             Container(
               height: 230,
-              decoration: const BoxDecoration(
-                color: Color(0xFF0F5132), // Forest Green
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(40),
                   bottomRight: Radius.circular(40),
                 ),
@@ -278,19 +340,47 @@ class _SignInPageState extends State<SignInPage> {
                   const SizedBox(height: 24),
                   // Submit Button
                   ElevatedButton(
-                    onPressed: !isFormValid
+                    onPressed: !isFormValid || _isLoading
                         ? null
-                        : () {
+                        : () async {
                             final phone = _phoneController.text.trim();
                             final fullPhoneNumber = '$_dialCode $phone';
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => OtpPage(
-                                  phoneNumber: fullPhoneNumber,
-                                ),
-                              ),
-                            );
+
+                            setState(() {
+                              _isLoading = true;
+                            });
+
+                            try {
+                              // Le backend attend le numéro au format E.164, sans espace.
+                              await AuthService()
+                                  .envoyerOtp(fullPhoneNumber.replaceAll(' ', ''));
+
+                              if (mounted) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => OtpPage(
+                                      phoneNumber: fullPhoneNumber,
+                                    ),
+                                  ),
+                                );
+                              }
+                            } on ApiException catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(e.message),
+                                    backgroundColor: Colors.redAccent,
+                                  ),
+                                );
+                              }
+                            } finally {
+                              if (mounted) {
+                                setState(() {
+                                  _isLoading = false;
+                                });
+                              }
+                            }
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryColor,
@@ -298,18 +388,27 @@ class _SignInPageState extends State<SignInPage> {
                       disabledBackgroundColor: theme.cardColor.withValues(alpha: 0.4),
                       disabledForegroundColor: onSurface.withValues(alpha: 0.3),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       minimumSize: const Size(double.infinity, 52),
                       elevation: isFormValid ? 2 : 0,
                     ),
-                    child: Text(
-                      isFrench ? 'Connexion' : 'Sign In',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            isFrench ? 'Connexion' : 'Sign In',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
                   const SizedBox(height: 28),
                   // Or divider line
@@ -343,7 +442,7 @@ class _SignInPageState extends State<SignInPage> {
                   const SizedBox(height: 24),
                   // Google Sign-In
                   OutlinedButton.icon(
-                    onPressed: () {},
+                    onPressed: () => _handleGoogleSignIn(context, theme, isFrench),
                     icon: const GoogleIconWidget(),
                     label: Text(
                       isFrench ? 'Continuer avec Google' : 'Continue with Google',
@@ -359,67 +458,11 @@ class _SignInPageState extends State<SignInPage> {
                         color: onSurface.withValues(alpha: 0.1),
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       minimumSize: const Size(double.infinity, 50),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  // Facebook Sign-In
-                  OutlinedButton.icon(
-                    onPressed: () {},
-                    icon: const Icon(
-                      Icons.facebook,
-                      color: Color(0xFF1877F2), // Official Facebook Blue Icon
-                      size: 24,
-                    ),
-                    label: Text(
-                      isFrench ? 'Continuer avec Facebook' : 'Continue with Facebook',
-                      style: TextStyle(
-                        color: onSurface,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: theme.cardColor,
-                      side: BorderSide(
-                        color: onSurface.withValues(alpha: 0.1),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      minimumSize: const Size(double.infinity, 50),
-                    ),
-                  ),
-                  // Conditional Apple Sign-In (if iOS)
-                  if (_isIOSDevice) ...[
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: () {},
-                      icon: const Icon(
-                        Icons.apple,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                      label: Text(
-                        isFrench ? 'Continuer avec Apple' : 'Continue with Apple',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.black, // Official Apple Black
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        minimumSize: const Size(double.infinity, 50),
-                        elevation: 0,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 32),
                 ],
               ),

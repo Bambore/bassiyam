@@ -133,7 +133,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get homeMyGifts => 'Mes Cadeaux';
 
   @override
-  String get homePayRent => 'Payez votre loyer petit à petit';
+  String get homePayRent => 'Payez vos articles à votre rythme';
 
   @override
   String get alreadyMember => 'Déjà membre ? Se connecter';

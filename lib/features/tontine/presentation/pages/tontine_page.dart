@@ -1,26 +1,13 @@
 import 'package:flutter/material.dart';
+
+import 'package:dondoni/core/models/tontine.dart';
+import 'package:dondoni/core/network/api_client.dart';
+import 'package:dondoni/core/repositories/tontine_repository.dart';
+import 'package:dondoni/core/widgets/vue_async.dart';
+
 import 'tontine_detail_page.dart';
 
-class TontineItem {
-  final String id;
-  final String title;
-  final String image;
-  final String priceText;
-  final int targetParticipants;
-  final List<String> participants;
-  final String status; // 'pending', 'active', 'closed'
-
-  TontineItem({
-    required this.id,
-    required this.title,
-    required this.image,
-    required this.priceText,
-    required this.targetParticipants,
-    required this.participants,
-    required this.status,
-  });
-}
-
+/// Écran « Tontines » : trois onglets alignés sur les statuts du backend.
 class TontinePage extends StatefulWidget {
   final bool isGuest;
   const TontinePage({super.key, this.isGuest = false});
@@ -30,48 +17,24 @@ class TontinePage extends StatefulWidget {
 }
 
 class _TontinePageState extends State<TontinePage> {
-  final List<TontineItem> _tontines = [
-    TontineItem(
-      id: 't1',
-      title: 'iPhone 15 Pro 128GB',
-      image: 'assets/images/nft_art.png',
-      priceText: '85 000 CFA / mois',
-      targetParticipants: 10,
-      participants: ['Aminata D.', 'Mamadou K.', 'Sékou B.', 'Mariam T.', 'Koffi A.', 'Zina S.'],
-      status: 'pending',
-    ),
-    TontineItem(
-      id: 't2',
-      title: 'Moto Kaizer 125cc City',
-      image: 'assets/images/nft_illustrations.png',
-      priceText: '65 000 CFA / mois',
-      targetParticipants: 12,
-      participants: ['Drissa O.', 'Salif S.', 'Fatoumata T.', 'Aboubacar K.'],
-      status: 'pending',
-    ),
-    TontineItem(
-      id: 't3',
-      title: 'Réfrigérateur Double Porte',
-      image: 'assets/images/nft_bubbles.png',
-      priceText: '28 000 CFA / mois',
-      targetParticipants: 10,
-      participants: ['Jean K.', 'Alassane S.', 'Fatou D.', 'Saliou Z.', 'Yacouba B.', 'Kaboré P.', 'Sawadogo A.', 'Ouédraogo F.', 'Diallo I.', 'Konaté Y.'],
-      status: 'active',
-    ),
-    TontineItem(
-      id: 't4',
-      title: 'Téléviseur Smart LED 55"',
-      image: 'assets/images/welcome_bg.png',
-      priceText: '35 000 CFA / mois',
-      targetParticipants: 10,
-      participants: ['Participant 1', 'Participant 2', 'Participant 3', 'Participant 4', 'Participant 5', 'Participant 6', 'Participant 7', 'Participant 8', 'Participant 9', 'Participant 10'],
-      status: 'closed',
-    ),
-  ];
+  final TontineRepository _repository = TontineRepository();
 
+  /// Un chargement par onglet, indexé par statut.
+  final Map<String, Future<PageResponse<Tontine>>> _parStatut = {};
 
+  static const List<String> _statuts = ['EN_ATTENTE', 'EN_COURS', 'FERMEE'];
 
+  @override
+  void initState() {
+    super.initState();
+    for (final statut in _statuts) {
+      _parStatut[statut] = _repository.parStatut(statut);
+    }
+  }
 
+  void _recharger(String statut) {
+    setState(() => _parStatut[statut] = _repository.parStatut(statut));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -92,12 +55,8 @@ class _TontinePageState extends State<TontinePage> {
             onPressed: () => Navigator.pop(context),
           ),
           title: Text(
-            isFrench ? 'Tontines' : 'Tontines',
-            style: TextStyle(
-              color: onSurface,
-              fontWeight: FontWeight.bold,
-              fontSize: 20,
-            ),
+            'Tontines',
+            style: TextStyle(color: onSurface, fontWeight: FontWeight.bold, fontSize: 20),
           ),
           bottom: TabBar(
             indicatorColor: primaryColor,
@@ -112,134 +71,127 @@ class _TontinePageState extends State<TontinePage> {
           ),
         ),
         body: TabBarView(
-          children: [
-            _buildTontineList('pending', isFrench),
-            _buildTontineList('active', isFrench),
-            _buildTontineList('closed', isFrench),
-          ],
+          children: _statuts.map((statut) => _liste(statut, isFrench)).toList(),
         ),
       ),
     );
   }
 
-  Widget _buildTontineList(String status, bool isFrench) {
+  Widget _liste(String statut, bool isFrench) {
+    return RefreshIndicator(
+      onRefresh: () async {
+        _recharger(statut);
+        await _parStatut[statut];
+      },
+      child: VueAsync<PageResponse<Tontine>>(
+        future: _parStatut[statut],
+        onRetry: () => _recharger(statut),
+        estVide: (page) => page.estVide,
+        messageVide: isFrench ? 'Aucune tontine trouvée' : 'No tontine found',
+        builder: (context, page) => ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
+          itemCount: page.contenu.length,
+          itemBuilder: (context, index) => _carte(page.contenu[index], statut, isFrench),
+        ),
+      ),
+    );
+  }
+
+  Widget _carte(Tontine tontine, String statut, bool isFrench) {
     final theme = Theme.of(context);
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
 
-    final list = _tontines.where((t) => t.status == status).toList();
-
-    if (list.isEmpty) {
-      return Center(
-        child: Text(
-          isFrench ? 'Aucune tontine trouvée' : 'No tontine found',
-          style: TextStyle(color: onSurface.withValues(alpha: 0.5)),
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16.0),
-      itemCount: list.length,
-      itemBuilder: (context, index) {
-        final item = list[index];
-        final isPending = item.status == 'pending';
-
-        return Card(
-          color: theme.cardColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          margin: const EdgeInsets.only(bottom: 16.0),
-          elevation: 0,
-          child: Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: Row(
-              children: [
-                // Product image
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    image: DecorationImage(
-                      image: AssetImage(item.image),
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                // Details
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: onSurface,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.priceText,
-                        style: const TextStyle(
-                          color: Color(0xFFEF2B2D), // Burkina Faso Red
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${item.participants.length}/${item.targetParticipants} personnes',
-                        style: TextStyle(
-                          color: onSurface.withValues(alpha: 0.6),
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // "Voir" action for pending status
-                if (isPending)
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => TontineDetailPage(
-                            tontine: item,
-                            isGuest: widget.isGuest,
-                            onJoined: (id) {
-                              setState(() {
-                                item.participants.add('Vous (Moi)');
-                              });
-                            },
-                          ),
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(60, 32),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                    child: Text(
-                      isFrench ? 'Voir' : 'View',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                    ),
-                  ),
-              ],
+    return Card(
+      color: theme.cardColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      margin: const EdgeInsets.only(bottom: 16.0),
+      elevation: 0,
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 80,
+              height: 80,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: ImageReseau(url: tontine.imageUrl),
+              ),
             ),
-          ),
-        );
-      },
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tontine.titre,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: onSurface,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tontine.montantFormate,
+                    style: const TextStyle(
+                      color: Color(0xFFEF2B2D),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isFrench
+                        ? '${tontine.nombreParticipants}/${tontine.nombreParticipantsCible} personnes'
+                        : '${tontine.nombreParticipants}/${tontine.nombreParticipantsCible} members',
+                    style: TextStyle(
+                      color: onSurface.withValues(alpha: 0.6),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => TontineDetailPage(
+                      tontineId: tontine.id,
+                      isGuest: widget.isGuest,
+                    ),
+                  ),
+                );
+                // Une adhésion peut faire basculer la tontine « en cours ».
+                if (mounted) {
+                  for (final s in _statuts) {
+                    _recharger(s);
+                  }
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryColor,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(60, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: Text(
+                isFrench ? 'Voir' : 'View',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
