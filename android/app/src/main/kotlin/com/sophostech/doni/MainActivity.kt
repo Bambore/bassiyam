@@ -1,4 +1,4 @@
-package com.example.bassyam
+package com.sophostech.doni
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

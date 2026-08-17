@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:bassyam/l10n/app_localizations.dart';
+import 'package:dondoni/l10n/app_localizations.dart';
 import 'core/theme/app_theme.dart';
-import 'package:bassyam/features/auth/presentation/pages/splash_screen.dart';
+import 'package:dondoni/features/auth/presentation/pages/splash_screen.dart';
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});
